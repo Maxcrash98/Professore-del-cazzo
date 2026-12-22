@@ -235,6 +235,7 @@
   <!-- FIREBASE OPZIONALE: sostituisci i placeholder per il live cross-device -->
   <script type="module">
     const ENABLE_FIREBASE = true; // Firebase Realtime Database attivo
+    window.FIREBASE_ENABLED = ENABLE_FIREBASE;
     if (ENABLE_FIREBASE) {
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
       const { getDatabase, ref, set, update, onValue, get, remove } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
@@ -354,7 +355,7 @@
         throw new Error("Il codice può contenere solo lettere, numeri e trattini (3-24 caratteri).");
       }
       const code = requestedCode || generateRoomCode();
-      if (ENABLE_FIREBASE && !window.roomSync) throw new Error("Firebase non è pronto. Aggiorna la pagina e riprova.");
+      if (window.FIREBASE_ENABLED && !window.roomSync) throw new Error("Firebase non è pronto. Aggiorna la pagina e riprova.");
       const playerId = makePlayerId(cleanName);
       const initialState = {
         code,
@@ -383,7 +384,7 @@
       const playerData = { id: playerId, name: cleanName, joinedAt: Date.now() };
       if (window.roomSync?.joinPlayer) {
         await window.roomSync.joinPlayer(code, playerId, playerData);
-      } else if (ENABLE_FIREBASE) {
+      } else if (window.FIREBASE_ENABLED) {
         throw new Error("Connessione Firebase non disponibile. Ricarica la pagina.");
       } else {
         const room = readLocalRoom(code);
@@ -401,7 +402,7 @@
     async function patchRoomState(code, partial) {
       if (window.roomSync?.patchRoom) {
         await window.roomSync.patchRoom(code, partial);
-      } else if (ENABLE_FIREBASE) {
+      } else if (window.FIREBASE_ENABLED) {
         throw new Error("Connessione Firebase non disponibile.");
       } else {
         const room = readLocalRoom(code) || { code, players: {}, teacherLog: { notes: {} }, notifications: {} };
@@ -622,7 +623,7 @@
       button.disabled = true;
       try {
         if (session && window.roomSync?.leavePlayer) await window.roomSync.leavePlayer(session.code, session.playerId);
-        else if (session && !ENABLE_FIREBASE) {
+        else if (session && !window.FIREBASE_ENABLED) {
           const room = readLocalRoom(session.code);
           if (room?.players) {
             delete room.players[session.playerId];
