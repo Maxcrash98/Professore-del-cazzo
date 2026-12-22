@@ -237,7 +237,7 @@
     const ENABLE_FIREBASE = true; // Firebase Realtime Database attivo
     if (ENABLE_FIREBASE) {
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-      const { getDatabase, ref, set, update, onValue, get } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+      const { getDatabase, ref, set, update, onValue, get, remove } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
 
       const firebaseConfig = {
         apiKey: "AIzaSyD1GJh7-Yoi1jYnbY_NTscdOyvLsXHOfsQ",
@@ -253,7 +253,9 @@
       const db = getDatabase(app);
 
       window.roomSync = {
-        create(code, payload) {
+        async create(code, payload) {
+          const existing = await get(ref(db, `rooms/${code}`));
+          if (existing.exists()) throw new Error("Questo codice stanza è già occupato. Scegline un altro.");
           return set(ref(db, `rooms/${code}`), { ...payload, createdAt: Date.now() });
         },        async joinPlayer(code, playerId, playerData) {
           const roomSnapshot = await get(ref(db, `rooms/${code}`));
@@ -268,6 +270,9 @@
         },
         patchRoom(code, partial) {
           return update(ref(db, `rooms/${code}`), partial);
+        },
+        leavePlayer(code, playerId) {
+          return remove(ref(db, `rooms/${code}/players/${playerId}`));
         },
         subscribe(code, cb) {
           return onValue(ref(db, `rooms/${code}`), (snap) => cb(snap.val()));
@@ -344,7 +349,12 @@
     async function createRoom(playerName) {
       const cleanName = playerName.trim();
       if (!cleanName) throw new Error("Inserisci il tuo nome.");
-      const code = generateRoomCode();
+      const requestedCode = document.getElementById("room-code-input").value.trim().toUpperCase();
+      if (requestedCode && !/^[A-Z0-9-]{3,24}$/.test(requestedCode)) {
+        throw new Error("Il codice può contenere solo lettere, numeri e trattini (3-24 caratteri).");
+      }
+      const code = requestedCode || generateRoomCode();
+      if (ENABLE_FIREBASE && !window.roomSync) throw new Error("Firebase non è pronto. Aggiorna la pagina e riprova.");
       const playerId = makePlayerId(cleanName);
       const initialState = {
         code,
@@ -373,6 +383,8 @@
       const playerData = { id: playerId, name: cleanName, joinedAt: Date.now() };
       if (window.roomSync?.joinPlayer) {
         await window.roomSync.joinPlayer(code, playerId, playerData);
+      } else if (ENABLE_FIREBASE) {
+        throw new Error("Connessione Firebase non disponibile. Ricarica la pagina.");
       } else {
         const room = readLocalRoom(code);
         if (!room) throw new Error("Stanza non trovata in locale.");
@@ -389,6 +401,8 @@
     async function patchRoomState(code, partial) {
       if (window.roomSync?.patchRoom) {
         await window.roomSync.patchRoom(code, partial);
+      } else if (ENABLE_FIREBASE) {
+        throw new Error("Connessione Firebase non disponibile.");
       } else {
         const room = readLocalRoom(code) || { code, players: {}, teacherLog: { notes: {} }, notifications: {} };
         for (const [k, v] of Object.entries(partial)) {
@@ -526,7 +540,45 @@
 
     document.getElementById("btn-join-room").addEventListener("click", async () => {
       try { await joinRoom(document.getElementById("room-code-input").value, document.getElementById("player-name-input").value); }
-      catch (err) { showToast(err.message); }
+      catch (err) { showToast(err.message || "Impossibile entrare nella stanza."); }
+    });
+
+    const invitedRoom = new URLSearchParams(location.search).get("room");
+    if (invitedRoom) document.getElementById("room-code-input").value = invitedRoom.toUpperCase();
+
+    document.getElementById("btn-spin").addEventListener("click", async () => {
+      const session = getMySession();
+      const players = Object.values(currentRoomState?.players || {});
+      if (!session || players.length < 3) return;
+      const chosen = players[Math.floor(Math.random() * players.length)];
+      const button = document.getElementById("btn-spin");
+      button.disabled = true;
+      try {
+        await patchRoomState(session.code, { professorId: chosen.id, status: "started" });
+        showToast(`Il Professore è ${chosen.name}!`);
+      } catch (err) {
+        showToast(err.message || "Errore durante l'estrazione.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.getElementById("btn-send-note").addEventListener("click", async () => {
+      try {
+        await sendPrivateNotification(document.getElementById("note-text").value, document.getElementById("target-student").value);
+      } catch (err) { showToast(err.message || "Invio non riuscito."); }
+    });
+
+    document.getElementById("btn-stealth").addEventListener("click", () => {
+      stealthMode = !stealthMode;
+      if (currentRoomState) renderRoom(currentRoomState);
+      showToast(stealthMode ? "Modalità Stealth attiva" : "Modalità Stealth disattivata");
+    });
+
+    document.getElementById("btn-ai-tip").addEventListener("click", () => {
+      const box = document.getElementById("ai-tip-box");
+      box.textContent = AI_TIPS[Math.floor(Math.random() * AI_TIPS.length)];
+      box.classList.remove("hidden");
     });
 
     document.getElementById("btn-copy-link").addEventListener("click", async () => {
@@ -564,10 +616,28 @@
       } catch (error) { console.warn("Audio campanella non disponibile", error); }
     });
 
-    document.getElementById("btn-leave").addEventListener("click", () => {
-      if (typeof unsubscribeRoom === "function") unsubscribeRoom();
-      sessionStorage.removeItem("professore_session");
-      location.href = location.pathname;
+    document.getElementById("btn-leave").addEventListener("click", async () => {
+      const session = getMySession();
+      const button = document.getElementById("btn-leave");
+      button.disabled = true;
+      try {
+        if (session && window.roomSync?.leavePlayer) await window.roomSync.leavePlayer(session.code, session.playerId);
+        else if (session && !ENABLE_FIREBASE) {
+          const room = readLocalRoom(session.code);
+          if (room?.players) {
+            delete room.players[session.playerId];
+            writeLocalRoom(session.code, room);
+          }
+        }
+      } catch (err) {
+        showToast("Non sono riuscito a scollegarti dal server: " + (err.message || "errore"));
+      } finally {
+        if (typeof unsubscribeRoom === "function") unsubscribeRoom();
+        localStorage.removeItem(SESSION_KEY);
+        const cleanUrl = new URL(location.href);
+        cleanUrl.searchParams.delete("room");
+        location.href = cleanUrl.pathname;
+      }
     });
 
     const title = document.getElementById("app-title");
