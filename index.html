@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Il Registro del Professore</title>
+  <style>
+    :root {
+      --carta: #f4ead5;
+      --carta-scura: #e6d5b5;
+      --inchiostro: #241912;
+      --rosso-prof: #8f1d14;
+      --ottone: #9e7628;
+      --verde: #265c3a;
+      --bordo: #5a3e28;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      background: radial-gradient(circle at top, #3b271a, #19100a 75%);
+      color: var(--inchiostro);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .app {
+      max-width: 960px;
+      margin: 0 auto;
+      background: linear-gradient(180deg, var(--carta), var(--carta-scura));
+      border: 3px solid var(--bordo);
+      border-radius: 10px;
+      box-shadow: 0 18px 45px rgba(0,0,0,.55);
+      padding: 20px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 2px dashed var(--bordo);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.75rem;
+      color: var(--rosso-prof);
+      cursor: pointer;
+      user-select: none;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #241912;
+      color: #f4ead5;
+      font-size: 0.85rem;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: rgba(255,255,255,.45);
+      border: 1.5px solid var(--bordo);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    h2, h3 { margin-top: 0; color: var(--rosso-prof); }
+    input, textarea, select, button {
+      font-family: inherit;
+      font-size: 1rem;
+      border-radius: 6px;
+      border: 1.5px solid var(--bordo);
+      padding: 9px 12px;
+    }
+    input, textarea, select {
+      width: 100%;
+      background: #fffaf0;
+      color: var(--inchiostro);
+    }
+    button {
+      background: var(--rosso-prof);
+      color: #fffaf0;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform .08s ease, opacity .15s ease;
+    }
+    button.secondary { background: var(--bordo); }
+    button.brass { background: var(--ottone); }
+    button:active { transform: scale(.98); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .players-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .chip {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--bordo);
+      background: #fffaf0;
+      font-size: .9rem;
+    }
+    .chip.prof { background: var(--rosso-prof); color: #fff; border-color: var(--rosso-prof); }
+    .note-item {
+      border-left: 4px solid var(--rosso-prof);
+      background: #fffaf0;
+      padding: 10px 12px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    .muted { opacity: .75; font-size: .92rem; }
+    .hidden { display: none !important; }
+    .roulette-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas {
+      border: 5px solid var(--ottone);
+      border-radius: 50%;
+      background: #241912;
+      max-width: 100%;
+    }
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #241912;
+      color: #f4ead5;
+      border: 2px solid var(--ottone);
+      padding: 10px 16px;
+      border-radius: 8px;
+      z-index: 999;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1 id="app-title" title="5 tap per la Dev Console">Il Registro del Professore</h1>
+        <div class="muted" id="sync-status">Modalità locale (fallback) — incolla Firebase per il live tra telefoni</div>
+      </div>
+      <div class="row">
+        <span class="badge" id="room-badge">Nessuna stanza</span>
+        <button type="button" class="secondary" id="btn-leave" style="display:none;">Esci</button>
+      </div>
+    </header>
+
+    <!-- SCHERMATA INGRESSO -->
+    <section id="lobby-screen" class="card">
+      <h2>Entra in Cattedra o in Aula</h2>
+      <p class="muted">Ogni giocatore entra col proprio nome. Minimo <strong>3 partecipanti</strong> per girare la roulette.</p>
+      <div class="grid-2">
+        <div>
+          <label for="player-name-input"><strong>Il tuo nome</strong></label>
+          <input id="player-name-input" type="text" placeholder="Es. Marco" autocomplete="off" />
+        </div>
+        <div>
+          <label for="room-code-input"><strong>Codice stanza (se hai un invito)</strong></label>
+          <input id="room-code-input" type="text" placeholder="Es. PROF-4829" autocomplete="off" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button type="button" id="btn-create-room">Crea Nuova Stanza</button>
+        <button type="button" class="secondary" id="btn-join-room">Entra con Codice</button>
+      </div>
+    </section>
+
+    <!-- SCHERMATA STANZA -->
+    <section id="room-screen" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2 style="margin-bottom:4px;">Stanza <span id="room-code-display"></span></h2>
+            <div class="muted" id="players-count">0 giocatori presenti</div>
+          </div>
+          <div class="row">
+            <button type="button" class="brass" id="btn-copy-link">Copia Link Invito</button>
+            <button type="button" class="secondary" id="btn-ai-tip">Consiglio IA</button>
+          </div>
+        </div>
+        <div class="players-list" id="players-list"></div>
+        <div class="note-item hidden" id="ai-tip-box" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="grid-2">
+        <!-- ROUETTE -->
+        <div class="card roulette-wrap">
+          <h3>Ruota della Roulette</h3>
+          <canvas id="wheel" width="260" height="260"></canvas>
+          <div id="roulette-status" class="muted">Servono almeno 3 giocatori.</div>
+          <button type="button" id="btn-spin" disabled>Gira la Ruota</button>
+        </div>
+
+        <!-- TACCUINO PROF (SOLO PROF) -->
+        <div class="card hidden" id="teacher-panel">
+          <h3>Taccuino Personale del Professore</h3>
+          <p class="muted">Visibile solo a te. Puoi inviare una notifica privata a un alunno.</p>
+          <select id="target-student"></select>
+          <textarea id="note-text" rows="3" placeholder="Scrivi una nota, un merito o una penalità..." style="margin-top:8px;"></textarea>
+          <div class="row" style="margin-top:8px;">
+            <button type="button" id="btn-send-note">Invia Notifica Privata</button>
+            <button type="button" class="secondary" id="btn-stealth">Modalità Stealth</button>
+          </div>
+          <div id="teacher-notes" style="margin-top:12px;"></div>
+        </div>
+
+        <!-- NOTIFICHE ALUNNO -->
+        <div class="card" id="student-panel">
+          <h3>Le Tue Notifiche Personali</h3>
+          <p class="muted">Non puoi leggere il taccuino del Professore né le note degli altri.</p>
+          <div id="student-notifications"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GOD MODE / DEV CONSOLE -->
+    <section id="god-panel" class="card hidden" style="border-color: var(--ottone); background:#241912; color:#f4ead5;">
+      <h3 style="color:#f5c76b;">Dev Console / God Mode — Spia il Registro del Prof</h3>
+      <div id="god-spy-content" class="muted">In attesa di dati stanza...</div>
+    </section>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <!-- FIREBASE OPZIONALE: sostituisci i placeholder per il live cross-device -->
+  <script type="module">
+    const ENABLE_FIREBASE = false; // Imposta true dopo aver inserito firebaseConfig
+    if (ENABLE_FIREBASE) {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const { getDatabase, ref, set, update, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+
+      const firebaseConfig = {
+        apiKey: "INSERISCI_API_KEY",
+        authDomain: "INSERISCI_PROJECT_ID.firebaseapp.com",
+        databaseURL: "https://INSERISCI_PROJECT_ID-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "INSERISCI_PROJECT_ID"
+      };
+
+      const app = initializeApp(firebaseConfig);
+      const db = getDatabase(app);
+
+      window.roomSync = {
+        create(code, payload) {
+          return set(ref(db, `rooms/${code}`), { ...payload, createdAt: Date.now() });
+        },
+        joinPlayer(code, playerId, playerData) {
+          return update(ref(db, `rooms/${code}/players/${playerId}`), playerData);
+        },
+        patchRoom(code, partial) {
+          return update(ref(db, `rooms/${code}`), partial);
+        },
+        subscribe(code, cb) {
+          return onValue(ref(db, `rooms/${code}`), (snap) => cb(snap.val()));
+        }
+      };
+
+      window.setSyncStatus?.("Firebase Realtime Database attivo (live)");
+      const saved = window.getMySession?.();
+      if (saved?.code && saved?.playerId) window.bindRoomListeners?.(saved.code, saved.playerId);
+    }
+  </script>
+
+  <script>
+    const SESSION_KEY = "registro_prof_session";
+    let currentRoomState = null;
+    let unsubscribeRoom = null;
+    let titleTaps = 0;
+    let stealthMode = false;
+    let wheelAngle = 0;
+
+    const AI_TIPS = [
+      "Regola lampo: chi ride per primo prende una nota d'ufficio.",
+      "Penalità d'aula: chi controlla l'orologio paga il prossimo giro.",
+      "Merito speciale: chi difende un compagno in difficoltà guadagna immunità.",
+      "Verificona a sorpresa: cita a memoria l'ultima nota inviata."
+    ];
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function setSyncStatus(text) {
+      document.getElementById("sync-status").textContent = text;
+    }
+
+    function getMySession() {
+      try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
+      catch { return null; }
+    }
+
+    function saveMySession(session) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    }
+
+    function makePlayerId(name) {
+      const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 16) || "player";
+      return `p_${slug}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function generateRoomCode() {
+      return `PROF-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+
+    function readLocalRoom(code) {
+      try { return JSON.parse(localStorage.getItem(`room_${code}`) || "null"); }
+      catch { return null; }
+    }
+
+    function writeLocalRoom(code, state) {
+      localStorage.setItem(`room_${code}`, JSON.stringify(state));
+      window.dispatchEvent(new StorageEvent("storage", { key: `room_${code}` }));
+    }
+
+    function syncUrlRoomParam(code) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("room", code);
+      window.history.replaceState({}, "", url.toString());
+    }
+
+    async function createRoom(playerName) {
+      const cleanName = playerName.trim();
+      if (!cleanName) throw new Error("Inserisci il tuo nome.");
+      const code = generateRoomCode();
+      const playerId = makePlayerId(cleanName);
+      const initialState = {
+        code,
+        professorId: null,
+        status: "lobby",
+        players: { [playerId]: { id: playerId, name: cleanName, joinedAt: Date.now() } },
+        teacherLog: { notes: {} },
+        notifications: {}
+      };
+      if (window.roomSync?.create) {
+        await window.roomSync.create(code, initialState);
+      } else {
+        writeLocalRoom(code, initialState);
+      }
+      saveMySession({ code, playerId, name: cleanName });
+      syncUrlRoomParam(code);
+      bindRoomListeners(code, playerId);
+      showToast(`Stanza ${code} creata`);
+    }
+
+    async function joinRoom(codeInput, playerName) {
+      const code = codeInput.trim().toUpperCase();
+      const cleanName = playerName.trim();
+      if (!code || !cleanName) throw new Error("Inserisci codice stanza e nome.");
+      const playerId = makePlayerId(cleanName);
+      const playerData = { id: playerId, name: cleanName, joinedAt: Date.now() };
+      if (window.roomSync?.joinPlayer) {
+        await window.roomSync.joinPlayer(code, playerId, playerData);
+      } else {
+        const room = readLocalRoom(code);
+        if (!room) throw new Error("Stanza non trovata in locale.");
+        room.players = room.players || {};
+        room.players[playerId] = playerData;
+        writeLocalRoom(code, room);
+      }
+      saveMySession({ code, playerId, name: cleanName });
+      syncUrlRoomParam(code);
+      bindRoomListeners(code, playerId);
+      showToast(`Sei entrato in ${code}`);
+    }
+
+    async function patchRoomState(code, partial) {
+      if (window.roomSync?.patchRoom) {
+        await window.roomSync.patchRoom(code, partial);
+      } else {
+        const room = readLocalRoom(code) || { code, players: {}, teacherLog: { notes: {} }, notifications: {} };
+        for (const [k, v] of Object.entries(partial)) {
+          const parts = k.split("/");
+          let cur = room;
+          for (let i = 0; i < parts.length - 1; i++) {
+            cur[parts[i]] = cur[parts[i]] || {};
+            cur = cur[parts[i]];
+          }
+          cur[parts[parts.length - 1]] = v;
+        }
+        writeLocalRoom(code, room);
+      }
+    }
+
+    async function sendPrivateNotification(text, targetPlayerId) {
+      const session = getMySession();
+      if (!session || !currentRoomState || currentRoomState.professorId !== session.playerId) {
+        showToast("Solo il Professore estratto può inviare notifiche.");
+        return;
+      }
+      const cleanText = text.trim();
+      if (!cleanText || !targetPlayerId) return;
+      const noteId = `n_${Date.now()}`;
+      const notifId = `notif_${Date.now()}`;
+      await patchRoomState(session.code, {
+        [`teacherLog/notes/${noteId}`]: { id: noteId, text: cleanText, targetPlayerId, createdAt: Date.now() },
+        [`notifications/${targetPlayerId}/${notifId}`]: { id: notifId, fromProf: session.name, text: cleanText, createdAt: Date.now() }
+      });
+      document.getElementById("note-text").value = "";
+      showToast("Notifica privata inviata");
+    }
+
+    function drawWheel(players, professorId) {
+      const canvas = document.getElementById("wheel");
+      const ctx = canvas.getContext("2d");
+      const cx = canvas.width / 2, cy = canvas.height / 2, r = cx - 8;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!players.length) return;
+      const slice = (Math.PI * 2) / players.length;
+      players.forEach((p, i) => {
+        const start = wheelAngle + i * slice;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, start, start + slice);
+        ctx.closePath();
+        ctx.fillStyle = p.id === professorId ? "#8f1d14" : (i % 2 === 0 ? "#e6d5b5" : "#c7ab7c");
+        ctx.fill();
+        ctx.strokeStyle = "#5a3e28";
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = p.id === professorId ? "#fffaf0" : "#241912";
+        ctx.font = "bold 13px Georgia";
+        ctx.fillText(p.name.slice(0, 12), r * 0.42, 4);
+        ctx.restore();
+      });
+    }
+
+    function renderRoom(room) {
+      const session = getMySession();
+      if (!room || !session) return;
+      currentRoomState = room;
+
+      document.getElementById("lobby-screen").classList.add("hidden");
+      document.getElementById("room-screen").classList.remove("hidden");
+      document.getElementById("btn-leave").style.display = "inline-block";
+      document.getElementById("room-badge").textContent = room.code;
+      document.getElementById("room-code-display").textContent = room.code;
+
+      const players = Object.values(room.players || {});
+      const isProfessor = room.professorId === session.playerId;
+      const canSpin = players.length >= 3;
+
+      document.getElementById("players-count").textContent = `${players.length} giocatori presenti`;
+      document.getElementById("players-list").innerHTML = players.map(p =>
+        `<span class="chip ${p.id === room.professorId ? "prof" : ""}">${p.name}${p.id === room.professorId ? " (Prof)" : ""}${p.id === session.playerId ? " · Tu" : ""}</span>`
+      ).join("");
+
+      const spinBtn = document.getElementById("btn-spin");
+      spinBtn.disabled = !canSpin;
+      document.getElementById("roulette-status").textContent = canSpin
+        ? (room.professorId ? `Professore attuale: ${room.players[room.professorId]?.name || ""}` : "Pronti! Puoi girare la roulette.")
+        : `Servono almeno 3 giocatori (ora ${players.length}/3).`;
+
+      drawWheel(players, room.professorId);
+
+      const teacherPanel = document.getElementById("teacher-panel");
+      if (isProfessor) {
+        teacherPanel.classList.remove("hidden");
+        const select = document.getElementById("target-student");
+        const students = players.filter(p => p.id !== session.playerId);
+        select.innerHTML = students.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+        const notes = Object.values(room.teacherLog?.notes || {});
+        document.getElementById("teacher-notes").innerHTML = notes.map(n => {
+          const target = room.players[n.targetPlayerId]?.name || "Alunno";
+          return `<div class="note-item"><strong>A ${target}:</strong> ${stealthMode ? "•••" : n.text}</div>`;
+        }).join("") || `<div class="muted">Nessuna nota ancora.</div>`;
+      } else {
+        teacherPanel.classList.add("hidden");
+      }
+
+      const myNotifs = Object.values(room.notifications?.[session.playerId] || {});
+      document.getElementById("student-notifications").innerHTML = myNotifs.map(n =>
+        `<div class="note-item"><strong>Dal Prof. ${n.fromProf}:</strong> ${n.text}</div>`
+      ).join("") || `<div class="muted">Nessuna notifica personale ricevuta.</div>`;
+
+      // God Mode Spy
+      const allNotes = Object.values(room.teacherLog?.notes || {});
+      document.getElementById("god-spy-content").innerHTML = allNotes.length
+        ? allNotes.map(n => `<div>• <strong>${room.players?.[n.targetPlayerId]?.name || n.targetPlayerId}:</strong> ${n.text}</div>`).join("")
+        : "Nessuna nota registrata.";
+    }
+
+    function bindRoomListeners(code, myPlayerId) {
+      if (typeof unsubscribeRoom === "function") unsubscribeRoom();
+      if (window.roomSync?.subscribe) {
+        unsubscribeRoom = window.roomSync.subscribe(code, (room) => renderRoom(room));
+      } else {
+        const onStorage = (e) => {
+          if (e.key === `room_${code}`) renderRoom(readLocalRoom(code));
+        };
+        window.addEventListener("storage", onStorage);
+        unsubscribeRoom = () => window.removeEventListener("storage", onStorage);
+        const initial = readLocalRoom(code);
+        if (initial) renderRoom(initial);
+      }
+    }
+
+    document.getElementById("btn-create-room").addEventListener("click", async () => {
+      try { await createRoom(document.getElementById("player-name-input").value); }
+      catch (err) { showToast(err.message); }
+    });
+
+    document.getElementById("btn-join-room").addEventListener("click", async () => {
+      try { await joinRoom(document.getElementById("room-code-input").value, document.getElementById("player-name-input").value); }
+      catch (err) { showToast(err.message); }
+    });
+
+    document.getElementById("btn-copy-link").addEventListener("click", async () => {
+      const code = currentRoomState?.c
