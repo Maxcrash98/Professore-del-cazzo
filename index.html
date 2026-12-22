@@ -353,10 +353,11 @@
       window.history.replaceState({}, "", url.toString());
     }
 
-    async function createRoom(playerName) {
+    async function createRoom(playerName, roomCodeInput = "") {
       const cleanName = playerName.trim();
       if (!cleanName) throw new Error("Inserisci il tuo nome.");
-      const requestedCode = document.getElementById("room-code-input").value.trim().toUpperCase();
+      // Il codice viene passato direttamente dal click, non riletto in seguito dal DOM.
+      const requestedCode = String(roomCodeInput).trim().toUpperCase();
       if (requestedCode && !/^[A-Z0-9-]{3,24}$/.test(requestedCode)) {
         throw new Error("Il codice può contenere solo lettere, numeri e trattini (3-24 caratteri).");
       }
@@ -541,8 +542,13 @@
     }
 
     document.getElementById("btn-create-room").addEventListener("click", async () => {
-      try { await createRoom(document.getElementById("player-name-input").value); }
-      catch (err) { showToast(err.message); }
+      const nameValue = document.getElementById("player-name-input").value;
+      const codeValue = document.getElementById("room-code-input").value;
+      try {
+        await createRoom(nameValue, codeValue);
+      } catch (err) {
+        showToast(err.message || "Creazione stanza non riuscita.");
+      }
     });
 
     document.getElementById("btn-join-room").addEventListener("click", async () => {
