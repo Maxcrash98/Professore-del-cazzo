@@ -237,7 +237,7 @@
     const ENABLE_FIREBASE = true; // Firebase Realtime Database attivo
     if (ENABLE_FIREBASE) {
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
-      const { getDatabase, ref, set, update, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+      const { getDatabase, ref, set, update, onValue, get } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
 
       const firebaseConfig = {
         apiKey: "AIzaSyD1GJh7-Yoi1jYnbY_NTscdOyvLsXHOfsQ",
@@ -255,7 +255,15 @@
       window.roomSync = {
         create(code, payload) {
           return set(ref(db, `rooms/${code}`), { ...payload, createdAt: Date.now() });
-        },        joinPlayer(code, playerId, playerData) {
+        },        async joinPlayer(code, playerId, playerData) {
+          const roomSnapshot = await get(ref(db, `rooms/${code}`));
+          if (!roomSnapshot.exists()) {
+            throw new Error("Stanza non trovata. Controlla il codice e riprova.");
+          }
+          const roomData = roomSnapshot.val();
+          if (!roomData || !roomData.players || !roomData.code) {
+            throw new Error("Questa stanza non è valida. Chiedi al creatore di crearne una nuova.");
+          }
           return update(ref(db, `rooms/${code}/players/${playerId}`), playerData);
         },
         patchRoom(code, partial) {
