@@ -234,16 +234,19 @@
 
   <!-- FIREBASE OPZIONALE: sostituisci i placeholder per il live cross-device -->
   <script type="module">
-    const ENABLE_FIREBASE = false; // Imposta true dopo aver inserito firebaseConfig
+    const ENABLE_FIREBASE = true; // Firebase Realtime Database attivo
     if (ENABLE_FIREBASE) {
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
       const { getDatabase, ref, set, update, onValue } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
 
       const firebaseConfig = {
-        apiKey: "INSERISCI_API_KEY",
-        authDomain: "INSERISCI_PROJECT_ID.firebaseapp.com",
-        databaseURL: "https://INSERISCI_PROJECT_ID-default-rtdb.europe-west1.firebasedatabase.app",
-        projectId: "INSERISCI_PROJECT_ID"
+        apiKey: "AIzaSyD1GJh7-Yoi1jYnbY_NTscdOyvLsXHOfsQ",
+        authDomain: "casi-umani-dcf91.firebaseapp.com",
+        databaseURL: "https://casi-umani-dcf91-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "casi-umani-dcf91",
+        storageBucket: "casi-umani-dcf91.firebasestorage.app",
+        messagingSenderId: "1092523657147",
+        appId: "1:1092523657147:web:82a3fbbfa43e68f4f7269e"
       };
 
       const app = initializeApp(firebaseConfig);
