@@ -135,6 +135,10 @@
       border-radius: 8px;
       z-index: 999;
     }
+
+    .bell-button { font-size: 1.15rem; min-width: 42px; padding: 8px 10px; background: var(--ottone); color: #241912; border: 2px solid var(--bordo); }
+    .bell-button.is-ringing { animation: bell-ring .65s ease-in-out; }
+    @keyframes bell-ring { 0%,100% { transform: rotate(0); } 15% { transform: rotate(18deg); } 30% { transform: rotate(-16deg); } 45% { transform: rotate(13deg); } 60% { transform: rotate(-10deg); } 75% { transform: rotate(6deg); } }
   </style>
 </head>
 <body>
@@ -146,6 +150,7 @@
       </div>
       <div class="row">
         <span class="badge" id="room-badge">Nessuna stanza</span>
+        <button type="button" class="secondary bell-button" id="btn-bell" aria-label="Suona la campanella" title="Suona la campanella">🔔</button>
         <button type="button" class="secondary" id="btn-leave" style="display:none;">Esci</button>
       </div>
     </header>
@@ -247,8 +252,7 @@
       window.roomSync = {
         create(code, payload) {
           return set(ref(db, `rooms/${code}`), { ...payload, createdAt: Date.now() });
-        },
-        joinPlayer(code, playerId, playerData) {
+        },        joinPlayer(code, playerId, playerData) {
           return update(ref(db, `rooms/${code}/players/${playerId}`), playerData);
         },
         patchRoom(code, partial) {
@@ -515,4 +519,57 @@
     });
 
     document.getElementById("btn-copy-link").addEventListener("click", async () => {
-      const code = currentRoomState?.c
+      const code = currentRoomState?.code || currentRoomState?.roomCode;
+      if (!code) { showToast("Nessuna stanza attiva."); return; }
+      const link = location.origin + location.pathname + "?room=" + encodeURIComponent(code);
+      try { await navigator.clipboard.writeText(link); showToast("Link copiato!"); }
+      catch { showToast(link); }
+    });
+
+    const bellButton = document.getElementById("btn-bell");
+    let bellAudioContext;
+    bellButton?.addEventListener("click", () => {
+      bellButton.classList.remove("is-ringing");
+      void bellButton.offsetWidth;
+      bellButton.classList.add("is-ringing");
+      bellButton.addEventListener("animationend", () => bellButton.classList.remove("is-ringing"), { once: true });
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        bellAudioContext ||= new AudioContextClass();
+        if (bellAudioContext.state === "suspended") void bellAudioContext.resume();
+        const now = bellAudioContext.currentTime;
+        [880, 1320].forEach((frequency, index) => {
+          const oscillator = bellAudioContext.createOscillator();
+          const gain = bellAudioContext.createGain();
+          oscillator.type = "sine";
+          oscillator.frequency.setValueAtTime(frequency, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+          oscillator.connect(gain); gain.connect(bellAudioContext.destination);
+          oscillator.start(now + index * 0.025); oscillator.stop(now + 1.2);
+        });
+      } catch (error) { console.warn("Audio campanella non disponibile", error); }
+    });
+
+    document.getElementById("btn-leave").addEventListener("click", () => {
+      if (typeof unsubscribeRoom === "function") unsubscribeRoom();
+      sessionStorage.removeItem("professore_session");
+      location.href = location.pathname;
+    });
+
+    const title = document.getElementById("app-title");
+    let godTaps = 0;
+    let godTapTimer;
+    title?.addEventListener("click", () => {
+      godTaps++; clearTimeout(godTapTimer);
+      if (godTaps >= 5) {
+        godTaps = 0;
+        document.getElementById("god-panel")?.classList.toggle("hidden");
+        showToast("God Mode");
+      } else { godTapTimer = setTimeout(() => { godTaps = 0; }, 1200); }
+    });
+  </script>
+</body>
+</html>
