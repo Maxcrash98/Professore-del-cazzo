@@ -236,6 +236,7 @@
   <script type="module">
     const ENABLE_FIREBASE = true; // Firebase Realtime Database attivo
     window.FIREBASE_ENABLED = ENABLE_FIREBASE;
+    try {
     if (ENABLE_FIREBASE) {
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
       const { getDatabase, ref, set, update, onValue, get, remove } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
@@ -283,6 +284,11 @@
       window.setSyncStatus?.("Firebase Realtime Database attivo (live)");
       const saved = window.getMySession?.();
       if (saved?.code && saved?.playerId) window.bindRoomListeners?.(saved.code, saved.playerId);
+    }
+    } catch (error) {
+      console.error("Firebase initialization failed:", error);
+      const status = document.getElementById("sync-status");
+      if (status) status.textContent = "Errore di connessione Firebase — aggiorna la pagina e riprova";
     }
   </script>
 
